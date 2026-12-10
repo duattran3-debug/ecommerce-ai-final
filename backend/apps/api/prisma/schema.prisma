@@ -1,0 +1,372 @@
+// P0 + P1 tables from design section 5.2. P2 tables (vouchers, reviews, shipments, chat) come later.
+// Conventions: UUID pk (DB default gen_random_uuid()), money = Int (VND), snake_case via @map.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- enums ----------
+enum Role {
+  customer
+  seller
+  admin
+
+  @@map("role")
+}
+
+enum UserStatus {
+  active
+  locked
+
+  @@map("user_status")
+}
+
+enum SellerStatus {
+  pending
+  active
+  locked
+
+  @@map("seller_status")
+}
+
+enum ProductStatus {
+  draft
+  active
+  hidden
+
+  @@map("product_status")
+}
+
+enum SellerOrderStatus {
+  pending
+  confirmed
+  packing
+  shipping
+  delivered
+  cancelled
+
+  @@map("seller_order_status")
+}
+
+enum PaymentMethod {
+  cod
+  mock_gateway
+
+  @@map("payment_method")
+}
+
+enum PaymentStatus {
+  pending
+  paid
+  failed
+  refunded
+
+  @@map("payment_status")
+}
+
+enum AiMessageRole {
+  user
+  assistant
+  tool
+
+  @@map("ai_message_role")
+}
+
+enum ActorType {
+  user
+  ai
+
+  @@map("actor_type")
+}
+
+// ---------- identity ----------
+model User {
+  id               String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email            String     @unique
+  passwordHash     String     @map("password_hash")
+  refreshTokenHash String?    @map("refresh_token_hash")
+  fullName         String     @map("full_name")
+  phone            String?
+  role             Role       @default(customer)
+  status           UserStatus @default(active)
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  addresses     Address[]
+  sellerProfile SellerProfile?
+  cart          Cart?
+  orders        Order[]
+  notifications Notification[]
+  aiConversations AiConversation[]
+
+  @@map("users")
+}
+
+model Address {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  receiverName String   @map("receiver_name")
+  phone        String
+  line1        String
+  ward         String
+  district     String
+  city         String
+  isDefault    Boolean  @default(false) @map("is_default")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model SellerProfile {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String       @unique @map("user_id") @db.Uuid
+  shopName    String       @map("shop_name")
+  description String?
+  province    String
+  status      SellerStatus @default(pending)
+  approvedAt  DateTime?    @map("approved_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products     Product[]
+  sellerOrders SellerOrder[]
+
+  @@index([province])
+  @@map("seller_profiles")
+}
+
+// ---------- catalog ----------
+model Category {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  slug      String   @unique
+  parentId  String?  @map("parent_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+model Product {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sellerId    String        @map("seller_id") @db.Uuid
+  categoryId  String        @map("category_id") @db.Uuid
+  name        String
+  slug        String
+  description String?
+  brand       String?
+  price       Int // VND, CHECK price >= 0 (migration 2)
+  stockQty    Int           @default(0) @map("stock_qty") // CHECK stock_qty >= 0 (migration 2)
+  status      ProductStatus @default(draft)
+  ratingAvg   Float         @default(0) @map("rating_avg")
+  deletedAt   DateTime?     @map("deleted_at") // soft delete for products that appear in orders
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  seller     SellerProfile  @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  category   Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images     ProductImage[]
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@unique([sellerId, slug])
+  @@index([categoryId, price])
+  @@index([sellerId])
+  @@map("products")
+}
+
+model ProductImage {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  url       String
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, sortOrder])
+  @@map("product_images")
+}
+
+// ---------- cart ----------
+model Cart {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cartId    String   @map("cart_id") @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  quantity  Int // CHECK quantity >= 1 (migration 2)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, productId])
+  @@map("cart_items")
+}
+
+// ---------- orders ----------
+model Order {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String        @map("user_id") @db.Uuid
+  addressSnapshot Json          @map("address_snapshot")
+  subtotal        Int
+  discountTotal   Int           @default(0) @map("discount_total")
+  shippingFee     Int           @default(0) @map("shipping_fee")
+  grandTotal      Int           @map("grand_total")
+  paymentStatus   PaymentStatus @default(pending) @map("payment_status")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  sellerOrders SellerOrder[]
+  payments     Payment[]
+
+  @@index([userId, createdAt])
+  @@map("orders")
+}
+
+model SellerOrder {
+  id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId   String            @map("order_id") @db.Uuid
+  sellerId  String            @map("seller_id") @db.Uuid
+  status    SellerOrderStatus @default(pending)
+  subtotal  Int
+  note      String?
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  order  Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  seller SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Restrict)
+  items  OrderItem[]
+
+  @@index([sellerId, status])
+  @@index([orderId])
+  @@map("seller_orders")
+}
+
+model OrderItem {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sellerOrderId       String   @map("seller_order_id") @db.Uuid
+  productId           String   @map("product_id") @db.Uuid
+  productNameSnapshot String   @map("product_name_snapshot")
+  unitPriceSnapshot   Int      @map("unit_price_snapshot")
+  quantity            Int // CHECK quantity >= 1 (migration 2)
+  lineTotal           Int      @map("line_total")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  sellerOrder SellerOrder @relation(fields: [sellerOrderId], references: [id], onDelete: Restrict)
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([sellerOrderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model Payment {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId        String        @map("order_id") @db.Uuid
+  method         PaymentMethod
+  amount         Int
+  status         PaymentStatus @default(pending)
+  transactionRef String?       @map("transaction_ref")
+  paidAt         DateTime?     @map("paid_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@map("payments")
+}
+
+// ---------- notifications / AI / audit ----------
+model Notification {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  type      String
+  title     String
+  body      String
+  payload   Json?
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model AiConversation {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AiMessage[]
+
+  @@index([userId])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  role           AiMessageRole
+  content        String
+  toolName       String?       @map("tool_name")
+  toolArgs       Json?         @map("tool_args")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
+
+model AuditLog {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId   String?   @map("actor_id") @db.Uuid
+  actorType ActorType @map("actor_type")
+  action    String
+  entity    String
+  entityId  String?   @map("entity_id")
+  detail    Json?
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@index([entity, entityId])
+  @@index([actorId])
+  @@map("audit_logs")
+}

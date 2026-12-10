@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-seed
+coverage
+test
+scripts
+.env
+.env.*
+*.log
+Dockerfile
+.dockerignore
+ai-eval-result.json

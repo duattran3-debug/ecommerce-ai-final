@@ -1,0 +1,62 @@
+# One command for the whole backend:   docker compose up --build
+# Reset everything (data too):         docker compose down -v
+name: ecommerce-ai
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: ecommerce
+    ports:
+      - "127.0.0.1:5433:5432" # only this computer (psql / DBeaver); the api reaches it as db:5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d ecommerce"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./apps/api
+    init: true # proper signal handling -> graceful shutdown
+    env_file: .env # JWT_SECRET, PAYMENT_MOCK_SECRET, CORS_ORIGIN, LLM_*  (copy .env.example first)
+    environment: # these win over .env: inside Docker the hosts are the service names
+      DATABASE_URL: postgresql://app:app@db:5432/ecommerce?schema=public
+      REDIS_URL: redis://redis:6379
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: on-failure:3
+
+  # Frontend teammate: uncomment and point `build` at the web app (nginx on 8080).
+  # web:
+  #   build:
+  #     context: ./apps/web
+  #     args:
+  #       VITE_API_URL: http://localhost:3000/api/v1
+  #   ports:
+  #     - "8080:80"
+  #   depends_on:
+  #     - api
+  # Remember to add http://localhost:8080 to CORS_ORIGIN in .env (comma separated) and restart the api.
+
+volumes:
+  pgdata:
