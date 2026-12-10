@@ -40,7 +40,9 @@ Tài khoản demo (mật khẩu `123456`): `admin@shop.test`, `seller1..3@shop.t
 | Realtime | Socket `/realtime` (token handshake, tự refresh khi bị từ chối); sự kiện làm mới cache đơn, thông báo, giỏ (đồng bộ nhiều tab); reconnect → tải lại thông báo. |
 | Phiên | Access token trong bộ nhớ, refresh token trong localStorage, tự refresh khi 401 (một lần cho nhiều request song song). Sau khi admin duyệt shop, user bấm "Vào kênh người bán" để cấp token mang role `seller`. |
 
-## Giới hạn đã biết (cần backend hỗ trợ)
-1. **Thanh toán `mock_gateway`**: callback cần chữ ký HMAC bằng `PAYMENT_MOCK_SECRET`; bí mật này không được đưa vào trình duyệt nên frontend không tự "bấm thanh toán thành công". Đơn ở trạng thái chờ; demo bằng `npm run sign-callback` ở backend, trang đơn sẽ tự cập nhật qua socket. Muốn có trang cổng giả lập cần thêm endpoint dev-only ở backend.
-2. **Hoàn tác thao tác AI**: backend chưa có `POST /ai/actions/:id/undo` (ghi chú Day 11) nên chưa có nút hoàn tác; giao diện chỉ hiện "AI đã thêm … vào giỏ" kèm liên kết giỏ hàng.
-3. P2 (voucher, đánh giá, vận chuyển, chat khách–shop) chưa có ở backend nên chưa làm.
+## Giới hạn đã biết
+1. **Thanh toán `mock_gateway`**: callback cần chữ ký HMAC bằng `PAYMENT_MOCK_SECRET`; bí mật này không được đưa vào trình duyệt nên frontend không tự "bấm thanh toán thành công". Đơn ở trạng thái chờ; demo bằng `npm run sign-callback` ở backend. MoMo sandbox có thể khởi tạo liên kết thanh toán và nhận IPN có xác minh chữ ký khi backend được triển khai ở URL public.
+2. **AI**: mặc định dùng mock để chạy demo không cần khóa. Gemini thật cần cấu hình `LLM_PROVIDER`, `LLM_API_KEY` và `LLM_MODEL` trong môi trường backend; xem `backend/README.md`.
+3. **Đánh giá**: đã có đánh giá sản phẩm từ đơn đã giao và chỉ người mua đủ điều kiện mới gửi được đánh giá.
+4. Các module voucher, theo dõi vận chuyển và chat trực tiếp khách–shop chưa được triển khai.
+5. Dữ liệu đơn hàng lớn trong seed là dữ liệu tổng hợp để demo, không phải dữ liệu giao dịch thực.

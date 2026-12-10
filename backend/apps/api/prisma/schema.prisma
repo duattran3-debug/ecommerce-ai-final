@@ -1,4 +1,5 @@
-// P0 + P1 tables from design section 5.2. P2 tables (vouchers, reviews, shipments, chat) come later.
+// Core marketplace tables plus MoMo sandbox payment and verified-purchase reviews.
+// Voucher, shipment-tracking, and buyer/seller chat models are separate follow-up modules.
 // Conventions: UUID pk (DB default gen_random_uuid()), money = Int (VND), snake_case via @map.
 
 generator client {
@@ -56,6 +57,7 @@ enum SellerOrderStatus {
 enum PaymentMethod {
   cod
   mock_gateway
+  momo
 
   @@map("payment_method")
 }
@@ -97,12 +99,13 @@ model User {
   createdAt        DateTime   @default(now()) @map("created_at")
   updatedAt        DateTime   @updatedAt @map("updated_at")
 
-  addresses     Address[]
-  sellerProfile SellerProfile?
-  cart          Cart?
-  orders        Order[]
-  notifications Notification[]
+  addresses       Address[]
+  sellerProfile   SellerProfile?
+  cart            Cart?
+  orders          Order[]
+  notifications   Notification[]
   aiConversations AiConversation[]
+  reviews         Review[]
 
   @@map("users")
 }
@@ -183,6 +186,7 @@ model Product {
   images     ProductImage[]
   cartItems  CartItem[]
   orderItems OrderItem[]
+  reviews    Review[]
 
   @@unique([sellerId, slug])
   @@index([categoryId, price])
@@ -285,10 +289,30 @@ model OrderItem {
 
   sellerOrder SellerOrder @relation(fields: [sellerOrderId], references: [id], onDelete: Restrict)
   product     Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  review      Review?
 
   @@index([sellerOrderId])
   @@index([productId])
   @@map("order_items")
+}
+
+model Review {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  productId   String   @map("product_id") @db.Uuid
+  orderItemId String   @unique @map("order_item_id") @db.Uuid
+  rating      Int
+  comment     String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@index([productId, createdAt])
+  @@index([userId, createdAt])
+  @@map("reviews")
 }
 
 model Payment {

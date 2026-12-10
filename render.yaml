@@ -1,0 +1,91 @@
+services:
+  - type: web
+    name: ecommerce-ai-api
+    runtime: docker
+    rootDir: backend/apps/api
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ecommerce-ai-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: ecommerce-ai-redis
+          type: keyvalue
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 15m
+      - key: PAYMENT_MOCK_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        fromService:
+          name: ecommerce-ai-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: LLM_PROVIDER
+        value: mock
+      - key: MOMO_ENABLED
+        value: "false"
+      - key: MOMO_API_URL
+        value: https://test-payment.momo.vn/v2/gateway/api/create
+      - key: MOMO_REDIRECT_URL
+        fromService:
+          name: ecommerce-ai-web
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: MOMO_IPN_URL
+        fromService:
+          name: ecommerce-ai-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: keyvalue
+    name: ecommerce-ai-redis
+    plan: free
+    region: singapore
+    ipAllowList: []
+
+  - type: web
+    name: ecommerce-ai-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    buildFilter:
+      paths:
+        - frontend/**
+        - render.yaml
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_ORIGIN
+        fromService:
+          name: ecommerce-ai-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: VITE_WS_URL
+        fromService:
+          name: ecommerce-ai-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+
+databases:
+  - name: ecommerce-ai-db
+    databaseName: ecommerce_ai
+    user: ecommerce_ai
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"

@@ -36,6 +36,38 @@ export class EnvVars {
   LLM_MODEL?: string;
 
   @IsOptional() @IsInt() @Min(1) @Max(65535) PORT: number = 3000;
+
+  @IsOptional() @IsIn(['true', 'false']) MOMO_ENABLED?: string;
+
+  @ValidateIf((o: EnvVars) => o.MOMO_ENABLED === 'true')
+  @IsString()
+  @IsNotEmpty()
+  MOMO_PARTNER_CODE?: string;
+
+  @ValidateIf((o: EnvVars) => o.MOMO_ENABLED === 'true')
+  @IsString()
+  @IsNotEmpty()
+  MOMO_ACCESS_KEY?: string;
+
+  @ValidateIf((o: EnvVars) => o.MOMO_ENABLED === 'true')
+  @IsString()
+  @IsNotEmpty()
+  MOMO_SECRET_KEY?: string;
+
+  @ValidateIf((o: EnvVars) => o.MOMO_ENABLED === 'true')
+  @IsString()
+  @IsNotEmpty()
+  MOMO_API_URL?: string;
+
+  @ValidateIf((o: EnvVars) => o.MOMO_ENABLED === 'true')
+  @IsString()
+  @IsNotEmpty()
+  MOMO_REDIRECT_URL?: string;
+
+  @ValidateIf((o: EnvVars) => o.MOMO_ENABLED === 'true')
+  @IsString()
+  @IsNotEmpty()
+  MOMO_IPN_URL?: string;
 }
 
 // Fail fast: throw at boot listing every missing/invalid variable.

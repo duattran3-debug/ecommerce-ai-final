@@ -10,7 +10,7 @@ export interface OrderCreatedEvent {
 export type SellerOrderStatus =
   'pending' | 'confirmed' | 'packing' | 'shipping' | 'delivered' | 'cancelled';
 export type OverallOrderStatus = 'processing' | 'completed' | 'cancelled';
-export type PaymentMethod = 'cod' | 'mock_gateway';
+export type PaymentMethod = 'cod' | 'mock_gateway' | 'momo';
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
 
 export interface OrderItemView {

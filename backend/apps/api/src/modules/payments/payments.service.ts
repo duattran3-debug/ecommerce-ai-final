@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AppException } from '../../common/errors/app.exception';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -10,6 +11,8 @@ import type {
 } from '../orders/orders.rows';
 import type { PaymentStatus } from '../orders/orders.types';
 import type { MockCallbackDto } from './dto/mock-callback.dto';
+import { signMomoCreateRequest } from './momo-signature';
+import type { MomoNotification } from './momo-signature';
 
 export interface CallbackResult {
   orderId: string;
@@ -23,7 +26,16 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly lifecycle: OrderLifecycleService,
     private readonly audit: AuditService,
+    private readonly config: ConfigService,
   ) {}
+
+  publicMethods() {
+    return {
+      cod: true,
+      mockGateway: true,
+      momo: this.config.get<string>('MOMO_ENABLED') === 'true',
+    };
+  }
 
   /**
    * Gateway result (signature already verified by MockSignatureGuard).
@@ -33,6 +45,152 @@ export class PaymentsService {
   async handleMockCallback(
     orderId: string,
     dto: MockCallbackDto,
+  ): Promise<CallbackResult> {
+    return this.handleGatewayCallback(orderId, dto, 'mock_gateway');
+  }
+
+  /** Creates a MoMo sandbox payment link for an order owned by the signed-in customer. */
+  async createMomoPayment(userId: string, orderId: string) {
+    if (this.config.get<string>('MOMO_ENABLED') !== 'true') {
+      throw new AppException(
+        503,
+        'MOMO_NOT_CONFIGURED',
+        'MoMo sandbox is not configured on this server',
+      );
+    }
+    const order = (await this.prisma.order.findFirst({
+      where: { id: orderId, userId },
+    })) as OrderRow | null;
+    if (!order) throw new NotFoundException('Order not found');
+    const payment = (await this.prisma.payment.findFirst({
+      where: { orderId, method: 'momo' },
+      orderBy: { createdAt: 'desc' },
+    })) as PaymentRow | null;
+    if (!payment) {
+      throw new AppException(
+        409,
+        'NOT_A_MOMO_PAYMENT',
+        'This order was not created with MoMo',
+      );
+    }
+    if (payment.status !== 'pending') {
+      throw new AppException(
+        409,
+        'PAYMENT_ALREADY_PROCESSED',
+        'This payment was already processed',
+      );
+    }
+    if (payment.amount !== order.grandTotal) {
+      throw new AppException(
+        409,
+        'PAYMENT_AMOUNT_MISMATCH',
+        'The recorded payment amount does not match the order total',
+      );
+    }
+    const sellerOrders = await this.prisma.sellerOrder.findMany({
+      where: { orderId },
+      select: { status: true },
+    });
+    if (
+      sellerOrders.length > 0 &&
+      sellerOrders.every((row) => row.status === 'cancelled')
+    ) {
+      throw new AppException(
+        409,
+        'ORDER_CANCELLED',
+        'A cancelled order cannot be paid',
+      );
+    }
+
+    const partnerCode = this.config.getOrThrow<string>('MOMO_PARTNER_CODE');
+    const accessKey = this.config.getOrThrow<string>('MOMO_ACCESS_KEY');
+    const secretKey = this.config.getOrThrow<string>('MOMO_SECRET_KEY');
+    const requestType = 'captureWallet';
+    const ipnUrl = new URL(
+      '/api/v1/payments/momo/ipn',
+      this.config.getOrThrow<string>('MOMO_IPN_URL'),
+    ).toString();
+    const redirectUrl = new URL(
+      '/orders',
+      this.config.getOrThrow<string>('MOMO_REDIRECT_URL'),
+    ).toString();
+    const fields = {
+      amount: order.grandTotal,
+      extraData: '',
+      ipnUrl,
+      orderId: order.id,
+      orderInfo: `Thanh toan don hang ${order.id.slice(0, 8)}`,
+      partnerCode,
+      redirectUrl,
+      requestId: `ecommerce_${payment.id.replaceAll('-', '')}`,
+      requestType,
+    };
+    const signature = signMomoCreateRequest(accessKey, secretKey, fields);
+    const endpoint = this.config.getOrThrow<string>('MOMO_API_URL');
+
+    let response: Response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify({
+          ...fields,
+          accessKey,
+          signature,
+          lang: 'vi',
+          autoCapture: true,
+        }),
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch {
+      throw new AppException(
+        502,
+        'MOMO_UNAVAILABLE',
+        'Could not reach the MoMo sandbox. The order remains unpaid.',
+      );
+    }
+    const result = (await response.json().catch(() => null)) as {
+      resultCode?: number;
+      message?: string;
+      payUrl?: string;
+      deeplink?: string;
+      qrCodeUrl?: string;
+    } | null;
+    if (!response.ok || result?.resultCode !== 0 || !result.payUrl) {
+      throw new AppException(
+        502,
+        'MOMO_CREATE_FAILED',
+        result?.message ?? 'MoMo could not create a payment link',
+      );
+    }
+    return {
+      orderId: order.id,
+      payUrl: result.payUrl,
+      deeplink: result.deeplink ?? null,
+      qrCodeUrl: result.qrCodeUrl ?? null,
+    };
+  }
+
+  /** MoMo IPN is trusted only after MomoSignatureGuard verifies its HMAC signature. */
+  async handleMomoNotification(dto: MomoNotification): Promise<CallbackResult> {
+    return this.handleGatewayCallback(
+      dto.orderId,
+      {
+        amount: dto.amount,
+        result:
+          dto.resultCode === 0 || dto.resultCode === 9000
+            ? 'success'
+            : 'failed',
+        transactionRef: String(dto.transId),
+      },
+      'momo',
+    );
+  }
+
+  private async handleGatewayCallback(
+    orderId: string,
+    dto: MockCallbackDto,
+    expectedMethod: 'mock_gateway' | 'momo',
   ): Promise<CallbackResult> {
     const known = (await this.prisma.order.findUnique({
       where: { id: orderId },
@@ -46,15 +204,15 @@ export class PaymentsService {
         orderBy: { createdAt: 'desc' },
       })) as PaymentRow | null;
       if (!payment) throw new NotFoundException('Payment not found');
-      if (payment.method !== 'mock_gateway') {
+      if (payment.method !== expectedMethod) {
         throw new AppException(
           409,
-          'NOT_A_GATEWAY_PAYMENT',
-          'This order is not paid through the gateway',
+          'PAYMENT_METHOD_MISMATCH',
+          'This order does not use the selected payment gateway',
         );
       }
       // The amount must match what WE computed at checkout, whatever the gateway says (design 6.2).
-      if (dto.amount !== known.grandTotal) {
+      if (dto.amount !== known.grandTotal || dto.amount !== payment.amount) {
         throw new AppException(
           400,
           'AMOUNT_MISMATCH',
@@ -143,7 +301,7 @@ export class PaymentsService {
         {
           actorId: null,
           actorType: 'user',
-          action: 'payment.mock_callback',
+          action: `payment.${expectedMethod}_callback`,
           entity: 'payment',
           entityId: payment.id,
           detail: {

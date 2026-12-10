@@ -1,18 +1,34 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import { CATEGORIES, CUSTOMERS, PASSWORD, PRODUCTS, SELLERS, slugify } from './seed-data';
+import {
+  CATEGORIES,
+  CUSTOMERS,
+  PASSWORD,
+  PRODUCTS,
+  SELLERS,
+  slugify,
+} from './seed-data';
+import { seedDemoOrders, seedUuid } from './demo-orders';
 
 type Log = (msg: string) => void;
 
 // Idempotent: every write is an upsert (or guarded), so `prisma db seed` can run any number of times.
-export async function runSeed(prisma: PrismaClient, log: Log = console.log): Promise<void> {
+export async function runSeed(
+  prisma: PrismaClient,
+  log: Log = console.log,
+): Promise<void> {
   const passwordHash = await bcrypt.hash(PASSWORD, 10);
 
-  const upsertUser = (email: string, fullName: string, role: 'admin' | 'seller' | 'customer') =>
+  const upsertUser = (
+    email: string,
+    fullName: string,
+    role: 'admin' | 'seller' | 'customer',
+    phone = '0900000000',
+  ) =>
     prisma.user.upsert({
       where: { email },
       update: { fullName, role, status: 'active' },
-      create: { email, fullName, role, status: 'active', passwordHash, phone: '0900000000' },
+      create: { email, fullName, role, status: 'active', passwordHash, phone },
     });
 
   // admin
@@ -24,10 +40,19 @@ export async function runSeed(prisma: PrismaClient, log: Log = console.log): Pro
     const user = await upsertUser(s.email, s.fullName, 'seller');
     const shop = await prisma.sellerProfile.upsert({
       where: { userId: user.id },
-      update: { shopName: s.shopName, province: s.province, description: s.description, status: 'active' },
+      update: {
+        shopName: s.shopName,
+        province: s.province,
+        description: s.description,
+        status: 'active',
+      },
       create: {
-        userId: user.id, shopName: s.shopName, province: s.province,
-        description: s.description, status: 'active', approvedAt: new Date(),
+        userId: user.id,
+        shopName: s.shopName,
+        province: s.province,
+        description: s.description,
+        status: 'active',
+        approvedAt: new Date(),
       },
     });
     sellerIds.push(shop.id);
@@ -35,13 +60,23 @@ export async function runSeed(prisma: PrismaClient, log: Log = console.log): Pro
 
   // customers + empty cart + one default address (needed by later days to place orders)
   for (const c of CUSTOMERS) {
-    const user = await upsertUser(c.email, c.fullName, 'customer');
-    await prisma.cart.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id } });
+    const user = await upsertUser(c.email, c.fullName, 'customer', c.phone);
+    await prisma.cart.upsert({
+      where: { userId: user.id },
+      update: {},
+      create: { userId: user.id },
+    });
     if ((await prisma.address.count({ where: { userId: user.id } })) === 0) {
       await prisma.address.create({
         data: {
-          userId: user.id, receiverName: c.fullName, phone: '0900000000',
-          line1: '12 Đường Số 1', ward: c.ward, district: c.district, city: c.city, isDefault: true,
+          userId: user.id,
+          receiverName: c.fullName,
+          phone: c.phone,
+          line1: '12 Đường Số 1',
+          ward: c.ward,
+          district: c.district,
+          city: c.city,
+          isDefault: true,
         },
       });
     }
@@ -49,8 +84,12 @@ export async function runSeed(prisma: PrismaClient, log: Log = console.log): Pro
 
   // categories (parents first)
   const categoryIds = new Map<string, string>();
-  for (const cat of CATEGORIES.filter((c) => !c.parentSlug).concat(CATEGORIES.filter((c) => c.parentSlug))) {
-    const parentId = cat.parentSlug ? categoryIds.get(cat.parentSlug) : undefined;
+  for (const cat of CATEGORIES.filter((c) => !c.parentSlug).concat(
+    CATEGORIES.filter((c) => c.parentSlug),
+  )) {
+    const parentId = cat.parentSlug
+      ? categoryIds.get(cat.parentSlug)
+      : undefined;
     const row = await prisma.category.upsert({
       where: { slug: cat.slug },
       update: { name: cat.name, parentId: parentId ?? null },
@@ -66,10 +105,14 @@ export async function runSeed(prisma: PrismaClient, log: Log = console.log): Pro
     if (!categoryId) throw new Error(`Unknown category ${p.categorySlug}`);
     const slug = slugify(p.name);
     const fields = {
-      categoryId, name: p.name, brand: p.brand, description: p.description, price: p.price,
+      categoryId,
+      name: p.name,
+      brand: p.brand,
+      description: p.description,
+      price: p.price,
       stockQty: 20 + ((i * 7) % 80), // 20..99, deterministic
       status: 'active' as const,
-      ratingAvg: 3.5 + ((i * 3) % 16) / 10, // 3.5..5.0, deterministic
+      ratingAvg: 0, // recalculated from synthetic reviews after demo orders are loaded
       deletedAt: null,
     };
     const product = await prisma.product.upsert({
@@ -77,21 +120,33 @@ export async function runSeed(prisma: PrismaClient, log: Log = console.log): Pro
       update: fields,
       create: { sellerId, slug, ...fields },
     });
-    // 1-2 placeholder images, replaced on each run
+    // Deterministic placeholder images keep product cards populated and seeding repeatable.
     await prisma.productImage.deleteMany({ where: { productId: product.id } });
     const urls = [1, ...(i % 2 === 0 ? [2] : [])].map(
       (n) => `https://picsum.photos/seed/${slug}-${n}/600/600`,
     );
     await prisma.productImage.createMany({
-      data: urls.map((url, sortOrder) => ({ productId: product.id, url, sortOrder })),
+      data: urls.map((url, sortOrder) => ({
+        id: seedUuid(`product-image:${product.id}:${sortOrder}`),
+        productId: product.id,
+        url,
+        sortOrder,
+      })),
     });
   }
 
+  await seedDemoOrders(prisma, log);
+
   const [users, shops, categories, products, images] = await Promise.all([
-    prisma.user.count(), prisma.sellerProfile.count(), prisma.category.count(),
-    prisma.product.count(), prisma.productImage.count(),
+    prisma.user.count(),
+    prisma.sellerProfile.count(),
+    prisma.category.count(),
+    prisma.product.count(),
+    prisma.productImage.count(),
   ]);
-  log(`Seed done: users=${users} sellers(active shops)=${shops} categories=${categories} products=${products} product_images=${images}`);
+  log(
+    `Seed done: users=${users} sellers(active shops)=${shops} categories=${categories} products=${products} product_images=${images}`,
+  );
 }
 
 async function main() {
