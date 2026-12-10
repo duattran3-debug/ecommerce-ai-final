@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cartApi } from "@/api/cart";
 import { ordersApi } from "@/api/orders";
+import { vouchersApi, type VoucherQuote } from "@/api/vouchers";
 import { AddressForm } from "@/features/account/AddressForm";
 import {
   useAddressMutations,
@@ -36,7 +37,27 @@ export function CheckoutPage() {
   const [confirmedSubtotal, setConfirmedSubtotal] = useState<number | null>(
     null,
   );
+  const [voucherCode, setVoucherCode] = useState("");
+  const [voucherQuote, setVoucherQuote] = useState<VoucherQuote | null>(null);
+  const [voucherError, setVoucherError] = useState("");
+  const [checkingVoucher, setCheckingVoucher] = useState(false);
   const { create } = useAddressMutations(() => setAddingAddress(false));
+
+  const applyVoucher = async () => {
+    const code = voucherCode.trim().toUpperCase();
+    if (!code) return;
+    setCheckingVoucher(true);
+    setVoucherError("");
+    try {
+      const quote = await vouchersApi.quote(code);
+      setVoucherQuote(quote);
+    } catch (e) {
+      setVoucherQuote(null);
+      setVoucherError(toAppError(e).message);
+    } finally {
+      setCheckingVoucher(false);
+    }
+  };
 
   const selectedId =
     addressId ??
@@ -65,7 +86,13 @@ export function CheckoutPage() {
         );
         return;
       }
-      const order = await ordersApi.create(selectedId, method);
+      const appliedVoucher = voucherQuote?.code === voucherCode.trim().toUpperCase() ? voucherQuote : null;
+      if (appliedVoucher && appliedVoucher.subtotal !== fresh.subtotal) {
+        setVoucherQuote(null);
+        setVoucherError("Giỏ hàng đã đổi. Hãy áp dụng lại mã giảm giá.");
+        return;
+      }
+      const order = await ordersApi.create(selectedId, method, appliedVoucher?.code);
       void qc.invalidateQueries({ queryKey: qk.cart });
       void qc.invalidateQueries({ queryKey: qk.ordersAll });
       if (method === "momo") {
@@ -113,6 +140,8 @@ export function CheckoutPage() {
       {(c) => {
         const shipping =
           c.groups.length * SHIPPING_FEE_PER_SELLER_ORDER_ESTIMATE;
+        const appliedVoucher = voucherQuote?.code === voucherCode.trim().toUpperCase() && voucherQuote.subtotal === c.subtotal ? voucherQuote : null;
+        const discount = appliedVoucher?.discountTotal ?? 0;
         const changed =
           confirmedSubtotal !== null && confirmedSubtotal !== c.subtotal;
         return (
@@ -216,10 +245,21 @@ export function CheckoutPage() {
                 <div className="card shadow-sm">
                   <div className="card-body">
                     <h2 className="h6">Tổng thanh toán</h2>
+                    <div className="mb-3">
+                      <label className="form-label small" htmlFor="voucher-code">Mã giảm giá</label>
+                      <div className="input-group">
+                        <input id="voucher-code" className="form-control" maxLength={32} value={voucherCode} onChange={(e) => { setVoucherCode(e.target.value.toUpperCase()); setVoucherError(""); }} placeholder="WELCOME10" />
+                        <button className="btn btn-outline-primary" type="button" disabled={checkingVoucher || !voucherCode.trim()} onClick={() => void applyVoucher()}>{checkingVoucher ? "Đang kiểm tra…" : "Áp dụng"}</button>
+                      </div>
+                      {appliedVoucher && <div className="small text-success mt-1">{appliedVoucher.name}: giảm {formatVnd(discount)}</div>}
+                      {voucherError && <div className="small text-danger mt-1">{voucherError}</div>}
+                      {voucherQuote && !appliedVoucher && !voucherError && <div className="small text-warning mt-1">Giỏ hàng thay đổi, hãy áp dụng lại mã.</div>}
+                    </div>
                     <div className="d-flex justify-content-between">
                       <span>Tạm tính</span>
                       <span>{formatVnd(c.subtotal)}</span>
                     </div>
+                    {discount > 0 && <div className="d-flex justify-content-between text-success"><span>Voucher</span><span>-{formatVnd(discount)}</span></div>}
                     <div className="d-flex justify-content-between">
                       <span>
                         Phí vận chuyển (dự kiến, {c.groups.length} shop)
@@ -230,7 +270,7 @@ export function CheckoutPage() {
                     <div className="d-flex justify-content-between fw-bold mb-3">
                       <span>Tổng</span>
                       <span className="text-danger">
-                        {formatVnd(c.subtotal + shipping)}
+                        {formatVnd(c.subtotal - discount + shipping)}
                       </span>
                     </div>
                     {changed && (

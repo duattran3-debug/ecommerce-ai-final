@@ -44,5 +44,7 @@ Tài khoản demo (mật khẩu `123456`): `admin@shop.test`, `seller1..3@shop.t
 1. **Thanh toán `mock_gateway`**: callback cần chữ ký HMAC bằng `PAYMENT_MOCK_SECRET`; bí mật này không được đưa vào trình duyệt nên frontend không tự "bấm thanh toán thành công". Đơn ở trạng thái chờ; demo bằng `npm run sign-callback` ở backend. MoMo sandbox có thể khởi tạo liên kết thanh toán và nhận IPN có xác minh chữ ký khi backend được triển khai ở URL public.
 2. **AI**: mặc định dùng mock để chạy demo không cần khóa. Gemini thật cần cấu hình `LLM_PROVIDER`, `LLM_API_KEY` và `LLM_MODEL` trong môi trường backend; xem `backend/README.md`.
 3. **Đánh giá**: đã có đánh giá sản phẩm từ đơn đã giao và chỉ người mua đủ điều kiện mới gửi được đánh giá.
-4. Các module voucher, theo dõi vận chuyển và chat trực tiếp khách–shop chưa được triển khai.
-5. Dữ liệu đơn hàng lớn trong seed là dữ liệu tổng hợp để demo, không phải dữ liệu giao dịch thực.
+4. Voucher mẫu `WELCOME10` và `GIAM20K` đã được seed. Quota được ghi ở backend; mã mỗi khách chỉ sử dụng một lần.
+5. Vận chuyển là theo dõi mã vận đơn do người bán nhập; chưa kết nối API hãng giao hàng thật.
+6. Chat lưu vào DB, thông báo realtime qua Socket.IO; chưa có trạng thái đã đọc/đính kèm file.
+7. Dữ liệu đơn hàng lớn trong seed là dữ liệu tổng hợp để demo, không phải dữ liệu giao dịch thực.

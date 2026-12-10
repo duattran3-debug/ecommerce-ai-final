@@ -71,6 +71,7 @@ export async function seedDemoOrders(
   const sellerOrders: Prisma.SellerOrderCreateManyInput[] = [];
   const orderItems: Prisma.OrderItemCreateManyInput[] = [];
   const payments: Prisma.PaymentCreateManyInput[] = [];
+  const shipments: Prisma.ShipmentCreateManyInput[] = [];
   const now = Date.now();
 
   for (let i = 0; i < ORDER_COUNT; i++) {
@@ -145,6 +146,16 @@ export async function seedDemoOrders(
         createdAt,
         updatedAt: createdAt,
       });
+      if (status === 'shipping' || status === 'delivered') {
+        shipments.push({
+          id: seedUuid(`shipment:${i + 1}:${shopId}`),
+          sellerOrderId: sellerOrderId,
+          carrier: 'Demo Express',
+          trackingNumber: `DEMO-${String(i + 1).padStart(6, '0')}`,
+          createdAt,
+          updatedAt: createdAt,
+        });
+      }
       for (const [j, row] of rows.entries()) {
         orderItems.push({
           id: seedUuid(`order-item:${i + 1}:${shopId}:${j}`),
@@ -196,6 +207,7 @@ export async function seedDemoOrders(
     data: payments,
     skipDuplicates: true,
   });
+  const shipmentResult = await prisma.shipment.createMany({ data: shipments, skipDuplicates: true });
   const deliveredItems = await prisma.orderItem.findMany({
     where: { sellerOrder: { status: 'delivered' } },
     select: {
@@ -231,6 +243,6 @@ export async function seedDemoOrders(
     });
   }
   log(
-    `Demo data: orders=${orderResult.count}, seller_orders=${sellerOrderResult.count}, items=${itemResult.count}, payments=${paymentResult.count}, reviews=${reviewResult.count} (synthetic; no stock deduction or real charge)`,
+    `Demo data: orders=${orderResult.count}, seller_orders=${sellerOrderResult.count}, items=${itemResult.count}, payments=${paymentResult.count}, shipments=${shipmentResult.count}, reviews=${reviewResult.count} (synthetic; no stock deduction or real charge)`,
   );
 }

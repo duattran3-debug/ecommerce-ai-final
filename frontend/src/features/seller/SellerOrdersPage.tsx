@@ -22,12 +22,16 @@ export function SellerOrdersPage() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<SellerOrderStatus | ''>('');
   const [cancelling, setCancelling] = useState<SellerOrderDetail | null>(null);
+  const [shippingFor, setShippingFor] = useState<string | null>(null);
+  const [carrier, setCarrier] = useState('Giao Hàng Nhanh');
+  const [trackingNumber, setTrackingNumber] = useState('');
+  const [trackingUrl, setTrackingUrl] = useState('');
   const params = { page, limit: 10, status: status || undefined };
   const q = useQuery({ queryKey: [...qk.sellerOrders, params], queryFn: () => sellerApi.orders(params), placeholderData: (p) => p });
 
   const change = useMutation({
-    mutationFn: (v: { id: string; status: SellerOrderStatus; reason?: string }) => sellerApi.updateOrderStatus(v.id, v.status, v.reason),
-    onSuccess: () => { toast.success('Đã cập nhật trạng thái'); setCancelling(null); void qc.invalidateQueries({ queryKey: qk.sellerOrders }); void qc.invalidateQueries({ queryKey: qk.sellerDashboard }); },
+    mutationFn: (v: { id: string; status: SellerOrderStatus; reason?: string; carrier?: string; trackingNumber?: string; trackingUrl?: string }) => sellerApi.updateOrderStatus(v.id, v),
+    onSuccess: () => { toast.success('Đã cập nhật trạng thái'); setCancelling(null); setShippingFor(null); setTrackingNumber(''); void qc.invalidateQueries({ queryKey: qk.sellerOrders }); void qc.invalidateQueries({ queryKey: qk.sellerDashboard }); },
     onError: (e) => { toast.error(errorMessage(e)); setCancelling(null); void qc.invalidateQueries({ queryKey: qk.sellerOrders }); },
   });
 
@@ -59,12 +63,19 @@ export function SellerOrdersPage() {
                     {a && <div className="small text-muted mt-2">Giao đến: {a.receiverName} · {a.phone} · {a.line1}, {a.ward}, {a.district}, {a.city}</div>}
                     {o.payment && <div className="small text-muted">{PAYMENT_METHOD_LABEL[o.payment.method]} · <StatusBadge label={PAYMENT_LABEL[o.payment.status]} /></div>}
                     {o.note && <div className="small text-danger mt-1">Ghi chú/Lý do hủy: {o.note}</div>}
+                    {o.shipment && <div className="small mt-2">Vận chuyển: {o.shipment.carrier} · Mã vận đơn <strong>{o.shipment.trackingNumber}</strong>{o.shipment.trackingUrl && <> · <a href={o.shipment.trackingUrl} target="_blank" rel="noreferrer">Tra cứu</a></>}</div>}
                   </div>
+                  {shippingFor === o.id && <form className="card-footer bg-body row g-2" onSubmit={(e) => { e.preventDefault(); change.mutate({ id: o.id, status: 'shipping', carrier, trackingNumber, trackingUrl: trackingUrl || undefined }); }}>
+                    <div className="col-md-4"><label className="form-label small">Đơn vị vận chuyển</label><input className="form-control form-control-sm" required maxLength={80} value={carrier} onChange={(e) => setCarrier(e.target.value)} /></div>
+                    <div className="col-md-3"><label className="form-label small">Mã vận đơn</label><input className="form-control form-control-sm" required minLength={3} maxLength={100} value={trackingNumber} onChange={(e) => setTrackingNumber(e.target.value)} /></div>
+                    <div className="col-md-3"><label className="form-label small">Link tra cứu (tuỳ chọn)</label><input className="form-control form-control-sm" type="url" placeholder="https://…" value={trackingUrl} onChange={(e) => setTrackingUrl(e.target.value)} /></div>
+                    <div className="col-md-2 d-flex align-items-end gap-2"><button className="btn btn-sm btn-primary" disabled={change.isPending}>Lưu & giao</button><button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setShippingFor(null)}>Đóng</button></div>
+                  </form>}
                   {nextStatuses(o.status).length > 0 && (
                     <div className="card-footer bg-body d-flex gap-2 justify-content-end">
                       {nextStatuses(o.status).map((s) => (
                         <button key={s} className={`btn btn-sm ${s === 'cancelled' ? 'btn-outline-danger' : 'btn-primary'}`} disabled={change.isPending}
-                          onClick={() => (s === 'cancelled' ? setCancelling(o) : change.mutate({ id: o.id, status: s }))}>{ACTION_TEXT[s]}</button>
+                          onClick={() => s === 'cancelled' ? setCancelling(o) : s === 'shipping' ? setShippingFor(o.id) : change.mutate({ id: o.id, status: s })}>{ACTION_TEXT[s]}</button>
                       ))}
                     </div>
                   )}

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
 import { sanitizeText } from '../../../common/utils/sanitize';
 import { SELLER_ORDER_STATUSES } from '../order-state';
@@ -24,6 +24,29 @@ export class UpdateSellerOrderStatusDto {
   @IsString()
   @MaxLength(500)
   reason?: string;
+
+  @ApiPropertyOptional({ description: 'Required when status = shipping' })
+  @IsOptional()
+  @Transform(sanitizeText)
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  carrier?: string;
+
+  @ApiPropertyOptional({ description: 'Required when status = shipping' })
+  @IsOptional()
+  @Transform(sanitizeText)
+  @IsString()
+  @MinLength(3)
+  @MaxLength(100)
+  trackingNumber?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(sanitizeText)
+  @IsString()
+  @MaxLength(500)
+  trackingUrl?: string;
 }
 
 export class CancelOrderDto {

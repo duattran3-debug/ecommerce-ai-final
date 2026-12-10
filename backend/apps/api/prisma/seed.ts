@@ -137,6 +137,17 @@ export async function runSeed(
 
   await seedDemoOrders(prisma, log);
 
+  await prisma.voucher.upsert({
+    where: { code: 'WELCOME10' },
+    update: { name: 'Giảm 10% đơn từ 100.000đ', type: 'percent', value: 10, minSubtotal: 100_000, maxDiscount: 50_000, isActive: true },
+    create: { code: 'WELCOME10', name: 'Giảm 10% đơn từ 100.000đ', type: 'percent', value: 10, minSubtotal: 100_000, maxDiscount: 50_000 },
+  });
+  await prisma.voucher.upsert({
+    where: { code: 'GIAM20K' },
+    update: { name: 'Giảm 20.000đ đơn từ 150.000đ', type: 'fixed', value: 20_000, minSubtotal: 150_000, isActive: true },
+    create: { code: 'GIAM20K', name: 'Giảm 20.000đ đơn từ 150.000đ', type: 'fixed', value: 20_000, minSubtotal: 150_000 },
+  });
+
   const [users, shops, categories, products, images] = await Promise.all([
     prisma.user.count(),
     prisma.sellerProfile.count(),

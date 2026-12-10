@@ -36,6 +36,10 @@ Frontend mặc định dùng API tại http://localhost:3000. Nếu dùng CMD, l
 - Ma trận kiểm thử: backend/docs/TEST_MATRIX.md
 - Frontend: frontend/README.md
 
+Các module demo gồm quản lý sản phẩm/tồn kho, giỏ và đơn đa nhà bán, COD/mock/MoMo sandbox, voucher,
+đánh giá đơn đã giao, tracking mã vận đơn, chat khách–shop realtime, thông báo/dashboard và trợ lý AI.
+Kết nối hãng vận chuyển thật, thanh toán MoMo production và triển khai cloud cần tài khoản/credentials tương ứng.
+
 ## Tạo link demo trên Render
 
 Repository có `render.yaml` để tạo frontend, API, PostgreSQL và Redis cùng lúc. Đưa mã lên GitHub, vào Render

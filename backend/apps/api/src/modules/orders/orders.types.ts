@@ -29,6 +29,7 @@ export interface SellerOrderView {
   status: SellerOrderStatus;
   subtotal: number;
   items: OrderItemView[];
+  shipment: { carrier: string; trackingNumber: string; trackingUrl: string | null } | null;
 }
 
 export interface OrderDetail {

@@ -11,6 +11,7 @@ import { RegisterPage } from '@/features/auth/RegisterPage';
 import { CartPage } from '@/features/cart/CartPage';
 import { HomePage } from '@/features/catalog/HomePage';
 import { ProductDetailPage } from '@/features/catalog/ProductDetailPage';
+import { ShopChatsPage } from '@/features/chats/ShopChatsPage';
 import { ProductsPage } from '@/features/catalog/ProductsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { CheckoutPage } from '@/features/orders/CheckoutPage';
@@ -40,6 +41,7 @@ export const router = createBrowserRouter([
           { path: 'products/:id', element: <ProductDetailPage /> },
           { element: <GuestOnly />, children: [{ path: 'login', element: <LoginPage /> }, { path: 'register', element: <RegisterPage /> }] },
           { element: <RequireRole />, children: [{ path: 'notifications', element: <NotificationsPage /> }] },
+          { element: <RequireRole roles={['customer']} />, children: [{ path: 'chats', element: <ShopChatsPage /> }] },
           {
             element: <RequireRole roles={['customer']} />,
             children: [
@@ -65,6 +67,7 @@ export const router = createBrowserRouter([
             { path: 'products/new', element: <ProductFormPage /> },
             { path: 'products/:id', element: <ProductFormPage /> },
             { path: 'orders', element: <SellerOrdersPage /> },
+            { path: 'chats', element: <ShopChatsPage /> },
             { path: 'profile', element: <ShopProfilePage /> },
           ],
         }],

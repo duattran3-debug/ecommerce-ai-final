@@ -1,5 +1,4 @@
-// Core marketplace tables plus MoMo sandbox payment and verified-purchase reviews.
-// Voucher, shipment-tracking, and buyer/seller chat models are separate follow-up modules.
+// Marketplace tables, MoMo sandbox payment, reviews, vouchers, shipments and buyer/seller chat.
 // Conventions: UUID pk (DB default gen_random_uuid()), money = Int (VND), snake_case via @map.
 
 generator client {
@@ -106,6 +105,9 @@ model User {
   notifications   Notification[]
   aiConversations AiConversation[]
   reviews         Review[]
+  shopChats       ShopChat[] @relation("ShopChatCustomer")
+  shopChatMessages ShopChatMessage[] @relation("ShopChatSender")
+  voucherRedemptions VoucherRedemption[]
 
   @@map("users")
 }
@@ -143,6 +145,7 @@ model SellerProfile {
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   products     Product[]
   sellerOrders SellerOrder[]
+  shopChats    ShopChat[]
 
   @@index([province])
   @@map("seller_profiles")
@@ -252,6 +255,7 @@ model Order {
   user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
   sellerOrders SellerOrder[]
   payments     Payment[]
+  voucherRedemption VoucherRedemption?
 
   @@index([userId, createdAt])
   @@map("orders")
@@ -270,6 +274,7 @@ model SellerOrder {
   order  Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
   seller SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Restrict)
   items  OrderItem[]
+  shipment Shipment?
 
   @@index([sellerId, status])
   @@index([orderId])
@@ -313,6 +318,96 @@ model Review {
   @@index([productId, createdAt])
   @@index([userId, createdAt])
   @@map("reviews")
+}
+
+model ShopChat {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  sellerId  String   @map("seller_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  customer User              @relation("ShopChatCustomer", fields: [userId], references: [id], onDelete: Cascade)
+  seller   SellerProfile     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  messages ShopChatMessage[]
+
+  @@unique([userId, sellerId])
+  @@index([sellerId, updatedAt])
+  @@map("shop_chats")
+}
+
+model ShopChatMessage {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  senderId       String   @map("sender_id") @db.Uuid
+  content        String   @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation ShopChat @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User     @relation("ShopChatSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("shop_chat_messages")
+}
+
+model Shipment {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sellerOrderId  String   @unique @map("seller_order_id") @db.Uuid
+  carrier        String
+  trackingNumber String   @map("tracking_number")
+  trackingUrl    String?  @map("tracking_url")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  sellerOrder SellerOrder @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
+
+  @@map("shipments")
+}
+
+enum VoucherType {
+  fixed
+  percent
+
+  @@map("voucher_type")
+}
+
+model Voucher {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String      @unique
+  name        String
+  type        VoucherType
+  value       Int
+  minSubtotal Int         @default(0) @map("min_subtotal")
+  maxDiscount Int?        @map("max_discount")
+  usageLimit  Int?        @map("usage_limit")
+  usedCount   Int         @default(0) @map("used_count")
+  validFrom   DateTime    @default(now()) @map("valid_from")
+  validUntil  DateTime?   @map("valid_until")
+  isActive    Boolean     @default(true) @map("is_active")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  redemptions VoucherRedemption[]
+
+  @@index([isActive, validFrom, validUntil])
+  @@map("vouchers")
+}
+
+model VoucherRedemption {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  voucherId String   @map("voucher_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  orderId   String   @unique @map("order_id") @db.Uuid
+  amount    Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  voucher Voucher @relation(fields: [voucherId], references: [id], onDelete: Restrict)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([voucherId, userId])
+  @@index([userId, createdAt])
+  @@map("voucher_redemptions")
 }
 
 model Payment {

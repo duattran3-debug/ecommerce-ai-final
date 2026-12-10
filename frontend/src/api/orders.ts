@@ -13,9 +13,9 @@ export const ordersApi = {
         "/payments/methods",
       )
       .then((r) => r.data),
-  create: (addressId: string, paymentMethod: PaymentMethod) =>
+  create: (addressId: string, paymentMethod: PaymentMethod, voucherCode?: string) =>
     http
-      .post<OrderDetail>("/orders", { addressId, paymentMethod })
+      .post<OrderDetail>("/orders", { addressId, paymentMethod, ...(voucherCode ? { voucherCode } : {}) })
       .then((r) => r.data),
   createMomoPayment: (orderId: string) =>
     http

@@ -97,6 +97,7 @@ export function ProductDetailPage() {
                   · {p.shop.province}
                 </div>
 
+                {role === 'customer' && <Link className="btn btn-outline-secondary btn-sm mb-3" to={`/chats?sellerId=${p.shop.id}`}>Nhắn tin với cửa hàng</Link>}
                 {p.stockQty === 0 ? (
                   <div className="alert alert-secondary">
                     Sản phẩm tạm hết hàng.

@@ -8,6 +8,7 @@ const MENU: Record<'seller' | 'admin', { to: string; label: string; end?: boolea
     { to: '/seller', label: 'Tổng quan', end: true },
     { to: '/seller/products', label: 'Sản phẩm & tồn kho' },
     { to: '/seller/orders', label: 'Đơn hàng' },
+    { to: '/seller/chats', label: 'Tin nhắn khách hàng' },
     { to: '/seller/profile', label: 'Hồ sơ cửa hàng' },
   ],
   admin: [

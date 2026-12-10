@@ -33,6 +33,7 @@ export interface SellerOrderDetail {
   items: OrderItemView[]; // ONLY this shop's items
   shippingAddress: unknown; // snapshot taken at checkout
   payment: { method: PaymentMethod; status: PaymentStatus } | null;
+  shipment: { carrier: string; trackingNumber: string; trackingUrl: string | null } | null;
 }
 
 /** Everything here is scoped by seller_orders.seller_id = the caller's shop: someone else's id is a 404 (BR-01). */
@@ -98,6 +99,13 @@ export class SellerOrdersService {
         'REASON_REQUIRED',
         'A reason is required to cancel an order',
       );
+    const carrier = dto.carrier?.trim();
+    const trackingNumber = dto.trackingNumber?.trim();
+    if (to === 'shipping' && (!carrier || !trackingNumber))
+      throw new AppException(400, 'TRACKING_REQUIRED', 'Carrier and tracking number are required to ship an order');
+    const trackingUrl = dto.trackingUrl?.trim();
+    if (trackingUrl && !/^https:\/\//i.test(trackingUrl))
+      throw new AppException(400, 'INVALID_TRACKING_URL', 'Tracking URL must use HTTPS');
 
     const order = (await this.prisma.order.findUnique({
       where: { id: so.orderId },
@@ -131,6 +139,13 @@ export class SellerOrdersService {
             'The order status changed meanwhile, please reload',
             { from, to },
           );
+        if (to === 'shipping') {
+          await tx.shipment.upsert({
+            where: { sellerOrderId: id },
+            create: { sellerOrderId: id, carrier: carrier!, trackingNumber: trackingNumber!, trackingUrl: trackingUrl ?? null },
+            update: { carrier: carrier!, trackingNumber: trackingNumber!, trackingUrl: trackingUrl ?? null },
+          });
+        }
       }
       const change = await this.lifecycle.syncPayment(tx, so.orderId);
       await this.audit.log(
@@ -171,7 +186,7 @@ export class SellerOrdersService {
   ): Promise<SellerOrderDetail[]> {
     if (rows.length === 0) return [];
     const orderIds = [...new Set(rows.map((r) => r.orderId))];
-    const [orders, items, payments] = await Promise.all([
+    const [orders, items, payments, shipments] = await Promise.all([
       this.prisma.order.findMany({
         where: { id: { in: orderIds } },
       }) as Promise<OrderRow[]>,
@@ -183,6 +198,7 @@ export class SellerOrdersService {
         where: { orderId: { in: orderIds } },
         orderBy: { createdAt: 'desc' },
       }) as Promise<PaymentRow[]>,
+      this.prisma.shipment.findMany({ where: { sellerOrderId: { in: rows.map((r) => r.id) } } }),
     ]);
     return rows.map((r) => {
       const order = orders.find((o) => o.id === r.orderId);
@@ -206,6 +222,7 @@ export class SellerOrdersService {
           })),
         shippingAddress: order?.addressSnapshot ?? null,
         payment: pay ? { method: pay.method, status: pay.status } : null,
+        shipment: shipments.find((shipment) => shipment.sellerOrderId === r.id) ?? null,
       };
     });
   }

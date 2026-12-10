@@ -22,6 +22,8 @@ import { ProductsModule } from './modules/products/products.module';
 import { SellerModule } from './modules/seller/seller.module';
 import { UsersModule } from './modules/users/users.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
+import { ShopChatsModule } from './modules/shop-chats/shop-chats.module';
+import { VouchersModule } from './modules/vouchers/vouchers.module';
 
 @Module({
   imports: [
@@ -51,6 +53,8 @@ import { ReviewsModule } from './modules/reviews/reviews.module';
     AiModule,
     DashboardModule,
     ReviewsModule,
+    ShopChatsModule,
+    VouchersModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

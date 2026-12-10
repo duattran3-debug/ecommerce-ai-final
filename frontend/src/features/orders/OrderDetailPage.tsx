@@ -111,6 +111,7 @@ export function OrderDetailPage() {
                   <span className="fw-medium">{s.shopName}</span>
                   <StatusBadge label={SELLER_ORDER_LABEL[s.status]} />
                 </div>
+                {s.shipment && <div className="card-body py-2 small">Vận chuyển: <strong>{s.shipment.carrier}</strong> · Mã vận đơn <strong>{s.shipment.trackingNumber}</strong>{s.shipment.trackingUrl && <> · <a href={s.shipment.trackingUrl} target="_blank" rel="noreferrer">Tra cứu đơn</a></>}</div>}
                 <ul className="list-group list-group-flush">
                   {s.items.map((i) => (
                     <li

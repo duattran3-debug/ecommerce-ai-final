@@ -283,6 +283,49 @@ GET /admin/dashboard?range=... (role admin) // bad range / unknown query key -> 
 
 ## Day 14 - Docker / run
 
+## Mở rộng cho demo cuối kỳ
+
+### Voucher
+
+```ts
+GET /vouchers // public; active vouchers only
+POST /vouchers/quote { code } // customer JWT -> { code, name, subtotal, discountTotal }
+POST /vouchers { code, name, type:'fixed'|'percent', value, minSubtotal?, maxDiscount?, usageLimit?, validUntil? } // admin JWT
+POST /orders { addressId, paymentMethod, voucherCode? } // backend recalculates and atomically records one use per customer
+```
+
+Voucher được áp vào subtotal sản phẩm; phí vận chuyển tính riêng. Có ràng buộc một lần/khách/mã và usage limit cập nhật có điều kiện trong transaction.
+Seed mẫu: `WELCOME10`, `GIAM20K`.
+
+### Tracking vận đơn
+
+```ts
+PATCH /seller/orders/:id/status { status:'shipping', carrier, trackingNumber, trackingUrl? }
+// carrier + trackingNumber bắt buộc khi chuyển sang shipping; URL (nếu có) phải HTTPS.
+```
+
+Seller chỉ cập nhật đơn thuộc shop; buyer order detail chỉ nhận tracking tương ứng các seller-order của chính đơn.
+
+### Chat khách–shop
+
+```ts
+GET /shop-chats // customer: own threads; seller: threads for their shop
+GET /shop-chats/:id // last 100 messages, caller must belong to thread
+POST /shop-chats/sellers/:sellerId/messages { content } // customer opens/reuses thread
+POST /shop-chats/:id/messages { content } // customer or owning seller replies
+```
+
+Mọi tin nhắn được ghi vào PostgreSQL trước khi gửi sự kiện `shop_chat.message` tới user/shop room.
+Socket auth dùng JWT, server tự gán room; client không tự chọn room.
+
+### Đánh giá
+
+```ts
+GET /reviews/products/:productId?page&limit // public
+GET /reviews/eligible/:productId // customer JWT; order items đã giao và chưa đánh giá
+POST /reviews { orderItemId, rating:1..5, comment? } // customer JWT, verified purchase only
+```
+
 // docker compose up --build -> api on :3000 (prefix /api/v1, Swagger /docs, OpenAPI JSON /docs-json), db :5432, redis :6379 (both bound to 127.0.0.1)
 // api container env: DATABASE_URL/REDIS_URL are set by compose (hosts db, redis); the rest comes from root .env (copy .env.example)
 // start-up: prisma migrate deploy -> docker/seed-if-empty.js (runSeed only when users == 0; compiled to dist-seed/) -> node dist/main

@@ -5,9 +5,10 @@ import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 import { SellerOrdersController } from './seller-orders.controller';
 import { SellerOrdersService } from './seller-orders.service';
+import { VouchersModule } from '../vouchers/vouchers.module';
 
 @Module({
-  imports: [CartModule],
+  imports: [CartModule, VouchersModule],
   controllers: [OrdersController, SellerOrdersController],
   providers: [OrdersService, SellerOrdersService, OrderLifecycleService],
   exports: [OrdersService, OrderLifecycleService],

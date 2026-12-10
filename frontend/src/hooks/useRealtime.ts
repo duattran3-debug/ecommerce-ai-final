@@ -39,6 +39,9 @@ export function useRealtime(): void {
     socket.on(RT.cartUpdatedByAi, () => {
       void qc.invalidateQueries({ queryKey: qk.cart }); // multi-tab sync (design 9.3)
     });
+    socket.on(RT.shopChatMessage, () => {
+      void qc.invalidateQueries({ queryKey: ['shop-chats'] });
+    });
     // After a reconnect, catch up on anything missed while offline.
     socket.io.on('reconnect', refreshNotifications);
 

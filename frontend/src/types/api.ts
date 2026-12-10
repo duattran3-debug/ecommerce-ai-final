@@ -144,6 +144,7 @@ export interface SellerOrderInOrder {
   status: SellerOrderStatus;
   subtotal: number;
   items: OrderItem[];
+  shipment: { carrier: string; trackingNumber: string; trackingUrl: string | null } | null;
 }
 export interface OrderDetail {
   id: string;
@@ -229,6 +230,7 @@ export interface SellerOrderDetail {
   shippingAddress:
     (Omit<Address, "id" | "isDefault"> & Partial<Address>) | null;
   payment: { method: PaymentMethod; status: PaymentStatus } | null;
+  shipment: { carrier: string; trackingNumber: string; trackingUrl: string | null } | null;
 }
 
 export type DashboardRange = "7d" | "30d" | "90d";

@@ -5,4 +5,5 @@ export const RT = {
   orderStatusChanged: 'order.status_changed',
   paymentUpdated: 'payment.updated',
   cartUpdatedByAi: 'cart.updated_by_ai',
+  shopChatMessage: 'shop_chat.message',
 } as const;

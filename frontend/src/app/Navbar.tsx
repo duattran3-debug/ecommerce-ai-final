@@ -60,6 +60,7 @@ export function Navbar() {
                   {user.role === 'customer' && (
                     <>
                       <li><Link className="dropdown-item" to="/orders">Đơn hàng của tôi</Link></li>
+                      <li><Link className="dropdown-item" to="/chats">Tin nhắn cửa hàng</Link></li>
                       <li><Link className="dropdown-item" to="/account">Hồ sơ & địa chỉ</Link></li>
                       <li><Link className="dropdown-item" to="/seller/apply">Mở cửa hàng</Link></li>
                     </>

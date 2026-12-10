@@ -10,6 +10,7 @@ import { CartService } from '../cart/cart.service';
 import type { CartLine } from '../cart/cart.types';
 import type { CreateOrderDto } from './dto/create-order.dto';
 import { deriveOrderStatus } from './order-status';
+import { VouchersService } from '../vouchers/vouchers.service';
 import type {
   OrderItemRow,
   OrderRow,
@@ -46,6 +47,7 @@ export class OrdersService {
     private readonly events: EventEmitter2,
     private readonly lifecycle: OrderLifecycleService,
     private readonly audit: AuditService,
+    private readonly vouchers: VouchersService,
   ) {}
 
   /**
@@ -157,21 +159,30 @@ export class OrdersService {
         (n, ls) => n + sellerSubtotal(ls),
         0,
       );
-      const discountTotal = 0;
       const shippingFee = SHIPPING_FEE_PER_SELLER_ORDER * bySeller.size;
-      const grandTotal = subtotal - discountTotal + shippingFee;
 
-      const order = (await tx.order.create({
+      let order = (await tx.order.create({
         data: {
           userId,
           addressSnapshot,
           subtotal,
-          discountTotal,
+          discountTotal: 0,
           shippingFee,
-          grandTotal,
+          grandTotal: subtotal + shippingFee,
           paymentStatus: 'pending',
         },
       })) as OrderRow;
+
+      const discountTotal = dto.voucherCode
+        ? await this.vouchers.redeem(tx, userId, dto.voucherCode, subtotal, order.id)
+        : 0;
+      const grandTotal = subtotal - discountTotal + shippingFee;
+      if (discountTotal > 0) {
+        order = (await tx.order.update({
+          where: { id: order.id },
+          data: { discountTotal, grandTotal },
+        })) as OrderRow;
+      }
 
       const sellerOrders: { id: string; sellerId: string; subtotal: number }[] =
         [];
@@ -343,7 +354,7 @@ export class OrdersService {
       where: { orderId: id },
       orderBy: { createdAt: 'asc' },
     })) as SellerOrderRow[];
-    const [items, shops, payments] = await Promise.all([
+    const [items, shops, payments, shipments] = await Promise.all([
       sos.length
         ? (this.prisma.orderItem.findMany({
             where: { sellerOrderId: { in: sos.map((s) => s.id) } },
@@ -358,6 +369,7 @@ export class OrdersService {
         where: { orderId: id },
         orderBy: { createdAt: 'asc' },
       }) as Promise<PaymentRow[]>,
+      this.prisma.shipment.findMany({ where: { sellerOrderId: { in: sos.map((s) => s.id) } } }),
     ]);
     const shopName = new Map(shops.map((s) => [s.id, s.shopName]));
     const sellerOrders: SellerOrderView[] = sos.map((s) => ({
@@ -366,6 +378,7 @@ export class OrdersService {
       shopName: shopName.get(s.sellerId) ?? null,
       status: s.status,
       subtotal: s.subtotal,
+      shipment: shipments.find((shipment) => shipment.sellerOrderId === s.id) ?? null,
       items: items
         .filter((i) => i.sellerOrderId === s.id)
         .map((i): OrderItemView => ({

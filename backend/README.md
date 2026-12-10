@@ -1,6 +1,6 @@
 # Nền tảng TMĐT đa nhà bán hàng tích hợp AI — Backend (đề tài 25)
 
-NestJS 11 + Prisma 6 + PostgreSQL 16 + Redis 7 + Socket.IO. Trợ lý AI dùng tool-calling (mock hoặc Gemini).
+NestJS 11 + Prisma 6 + PostgreSQL 16 + Redis 7 + Socket.IO. Có thanh toán MoMo sandbox, voucher, đánh giá sau mua, vận chuyển, chat khách–shop và trợ lý AI tool-calling (mock hoặc Gemini).
 
 ## Yêu cầu
 
@@ -16,7 +16,8 @@ docker compose up --build
 
 Lần đầu container tự chạy migration và nạp dữ liệu mẫu (chỉ khi bảng `users` rỗng): 200 khách hàng,
 khoảng 760 sản phẩm, 1.200 đơn hàng nhiều nhà bán, gần 4.800 dòng hàng, đánh giá và thanh toán giả lập.
-Đây là dữ liệu tổng hợp cho demo; không trừ tồn kho và không tạo giao dịch tiền thật.
+Đây là dữ liệu tổng hợp cho demo; không trừ tồn kho và không tạo giao dịch tiền thật. Bộ mã mẫu: `WELCOME10`
+(giảm 10%, tối đa 50.000đ, đơn từ 100.000đ) và `GIAM20K` (giảm 20.000đ, đơn từ 150.000đ).
 Reset toàn bộ dữ liệu: `docker compose down -v`.
 
 Nếu database đã có dữ liệu và muốn nạp thêm bộ demo mới, chạy tại thư mục `backend`:
@@ -83,6 +84,15 @@ MoMo for Business/Test. Checkout chỉ hiện MoMo khi biến này bật. Backen
 cập nhật sau khi xác minh chữ ký HMAC của IPN server-to-server. `MOMO_IPN_URL` phải là URL public mà MoMo truy cập
 được; `localhost` không nhận được IPN từ MoMo. Chạy thử local cần dùng URL tunnel HTTPS hoặc triển khai API trước.
 `MOMO_REDIRECT_URL` là trang frontend MoMo chuyển khách hàng về sau thanh toán.
+
+## Voucher, đánh giá, vận chuyển, chat
+
+- Admin tạo voucher tại `POST /api/v1/vouchers`; khách kiểm tra mã bằng `POST /api/v1/vouchers/quote`.
+  Checkout gửi mã lại cho backend để kiểm tra lượt dùng và ghi redemption trong cùng transaction với đơn hàng.
+- Người bán nhập hãng vận chuyển và mã tracking khi chuyển seller-order sang `shipping`; người mua thấy mã ở chi tiết đơn.
+- Khách nhắn từ trang sản phẩm hoặc mục Tin nhắn; seller trả lời trong khu vực quản lý. Tin được lưu PostgreSQL,
+  Socket.IO báo hai phía có tin mới; API luôn kiểm tra ownership theo JWT.
+- Đánh giá chỉ được gửi cho sản phẩm thuộc order item đã giao của chính khách đó.
 
 ## Chạy test (trong `apps/api`)
 

@@ -18,8 +18,8 @@ export const sellerApi = {
   orders: (q: { page: number; limit?: number; status?: SellerOrderStatus }) =>
     http.get<Paginated<SellerOrderDetail>>('/seller/orders', { params: cleanParams(q) }).then((r) => r.data),
   order: (id: string) => http.get<SellerOrderDetail>(`/seller/orders/${id}`).then((r) => r.data),
-  updateOrderStatus: (id: string, status: SellerOrderStatus, reason?: string) =>
-    http.patch<SellerOrderDetail>(`/seller/orders/${id}/status`, { status, reason }).then((r) => r.data),
+  updateOrderStatus: (id: string, input: { status: SellerOrderStatus; reason?: string; carrier?: string; trackingNumber?: string; trackingUrl?: string }) =>
+    http.patch<SellerOrderDetail>(`/seller/orders/${id}/status`, input).then((r) => r.data),
   dashboard: (range: DashboardRange) =>
     http.get<SellerDashboard>('/seller/dashboard', { params: { range } }).then((r) => r.data),
 };
