@@ -65,3 +65,11 @@ chọn dịch vụ lưu trữ có backup nếu cần giữ dữ liệu ổn đ�
 - Thanh toán có COD, mock gateway và tùy chọn MoMo sandbox; giao dịch production cần thông tin merchant production.
 - AI đã có giao diện, API, tool tìm sản phẩm/giỏ hàng và adapter Gemini. Mặc định `LLM_PROVIDER=mock`;
   xem `backend/README.md` để bật Gemini bằng secret ở backend.
+
+## Bàn giao phần giao diện
+
+- Mã nguồn giao diện nằm trong `frontend/`.
+- Hướng dẫn môi trường, cách chạy, cấu trúc mã nguồn, phạm vi và tiêu chí bàn giao: `HUONG_DAN_LAM_TIEP_FRONTEND.md` (có thêm bản Word cùng tên).
+- Hợp đồng API: `backend/docs/INTERFACES.md`; ma trận ca nghiệp vụ: `backend/docs/TEST_MATRIX.md`.
+- Cài Node.js 22 và Docker Desktop Compose v2. Chạy backend trong `backend/`, sau đó chạy frontend trong `frontend/`; xem hướng dẫn bàn giao để biết lệnh và tài khoản demo.
+- Không commit `.env`, API key hoặc thông tin đăng nhập thật. Dùng `.env.example` làm mẫu cấu hình local.
